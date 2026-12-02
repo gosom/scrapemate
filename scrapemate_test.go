@@ -223,6 +223,35 @@ func Test_Done_Err(t *testing.T) {
 	require.Equal(t, "test", err.Error())
 }
 
+func TestInactivityTimeoutBeforeFirstJob(t *testing.T) {
+	deadlineCtx, deadlineCancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer deadlineCancel()
+
+	ctx, cancel := context.WithCancelCause(deadlineCtx)
+	defer cancel(nil)
+
+	svc := getMockedServices(t)
+	svc.provider.EXPECT().Jobs(ctx).Return(nil, nil)
+
+	const idleTimeout = 200 * time.Millisecond
+
+	mate, err := scrapemate.New(
+		scrapemate.WithJobProvider(svc.provider),
+		scrapemate.WithHTTPFetcher(svc.fetcher),
+		scrapemate.WithContext(ctx, cancel),
+		scrapemate.WithExitBecauseOfInactivity(idleTimeout),
+	)
+	require.NoError(t, err)
+
+	start := time.Now()
+	err = mate.Start()
+	elapsed := time.Since(start)
+
+	require.NoError(t, err)
+	require.ErrorIs(t, context.Cause(ctx), scrapemate.ErrInactivityTimeout)
+	require.GreaterOrEqual(t, elapsed, idleTimeout, "the first tick must not cut the initial idle period short")
+}
+
 func Test_Start(t *testing.T) {
 	svc := getMockedServices(t)
 	t.Run("exits when inactivity", func(t *testing.T) {
