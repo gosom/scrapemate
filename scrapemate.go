@@ -263,6 +263,11 @@ func (s *ScrapeMate) Start() error {
 				return
 			case <-ticker.C:
 				numOfJobsCompleted, numOfJobsFailed, lastActivityAt := s.stats.getStats()
+				if lastActivityAt.IsZero() {
+					// Before the first completion, count idle time from the start of monitoring.
+					lastActivityAt = startTime
+				}
+
 				perMinute := float64(numOfJobsCompleted) / time.Now().UTC().Sub(startTime).Seconds() * secondsPerMinute
 
 				s.log.Info("scrapemate stats",
